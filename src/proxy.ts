@@ -1,21 +1,11 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { clerkMiddleware } from "@clerk/nextjs/server";
 
 /**
- * Route-level protection (Next.js 16 "proxy", formerly middleware).
- * This is a UX convenience only: it redirects signed-out visitors to sign in.
- * The real access control is enforced in every Convex function.
+ * Makes Clerk's auth state available to server components and route handlers.
+ * Route protection happens where the data is: the (member) layout redirects
+ * signed-out visitors, and every Convex function checks identity and role.
  */
-const isProtectedRoute = createRouteMatcher([
-  "/tools(.*)",
-  "/listings(.*)",
-  "/requests(.*)",
-  "/incoming(.*)",
-  "/admin(.*)",
-]);
-
-export default clerkMiddleware(async (auth, request) => {
-  if (isProtectedRoute(request)) await auth.protect();
-});
+export default clerkMiddleware();
 
 export const config = {
   matcher: [
