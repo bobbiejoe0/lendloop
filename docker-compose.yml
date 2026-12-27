@@ -1,0 +1,40 @@
+# Local n8n for LendLoop.
+#
+#   cp .env.example .env.n8n      # then fill in the LENDLOOP_* values (see README)
+#   docker compose up -d
+#   docker compose exec n8n n8n import:workflow --separate --input=/workflows
+#
+# Open http://localhost:5678, create the owner account, then activate the three
+# "LendLoop" workflows. Secrets come from .env.n8n (git-ignored), never from the
+# workflow JSON.
+services:
+  n8n:
+    # Pinned: the workflows were exported and import-tested against n8n 2.50.20.
+    image: docker.n8n.io/n8nio/n8n:2.50.20
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    env_file:
+      - path: .env.n8n
+        required: true
+    environment:
+      GENERIC_TIMEZONE: UTC
+      TZ: UTC
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      # Code nodes read the LENDLOOP_* secrets through $env and sign with node:crypto.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      # Keep execution data for failed runs so they can be inspected.
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+    extra_hosts:
+      # Lets the container reach the local Convex backend running on the host.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+
+volumes:
+  n8n_data:
