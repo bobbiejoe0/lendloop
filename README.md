@@ -304,7 +304,7 @@ Discord node does not change anything else.
 | `npm run typecheck`, `npm run lint` | Clean |
 | n8n import and activation | The three workflow files imported (`n8n import:workflow`) and published into n8n 2.50.20 |
 | Live Convex <-> n8n round trip | Real n8n 2.50.20 (npm, Node 24.24.0) against the local Convex backend, secrets passed only as n8n environment variables. Details below |
-| CI (`.github/workflows/compose-check.yml`) | Typecheck, lint and unit tests, plus `docker compose config`, `docker compose up -d n8n`, wait for `/healthz`, import the workflows with the n8n CLI, tear down. See REQUIREMENTS_CHECKLIST.md for the run status |
+| CI (`.github/workflows/compose-check.yml`) | Typecheck, lint and unit tests, plus `docker compose config`, `docker compose up -d n8n`, wait for `/healthz`, import the workflows with the n8n CLI, tear down. Not yet run: Actions jobs do not start on this private repo (account-level limit); see REQUIREMENTS_CHECKLIST.md |
 
 Live round trip in real n8n (27 Dec 2026):
 
@@ -363,8 +363,9 @@ Docker is not available. It is not a substitute for the live run above.
 ## Known limitations
 
 - The live n8n run used n8n from npm, not the Docker image, because Docker is
-  not installed on the development machine. The Docker setup is exercised in
-  CI instead (see REQUIREMENTS_CHECKLIST.md for the run).
+  not installed on the development machine. `docker-compose.yml` is checked by
+  the CI workflow, which has not run yet because GitHub Actions does not start
+  jobs on this repository while it is private (see REQUIREMENTS_CHECKLIST.md).
 - The overdue workflow was triggered manually (`n8n execute`) rather than by
   waiting for the 09:00 UTC schedule.
 - Notifications are mocked (logged), as the brief allows.

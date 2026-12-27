@@ -198,8 +198,8 @@ integration, a live run in real n8n 2.50.20 against local Convex: the e2e run
 produced three loan events that n8n verified, "sent" and wrote back; a
 fixture overdue loan (`seed:overdueLoan`) got exactly one reminder; and a
 forced node error went through the error workflow into Convex. Bad, stale and
-wrong-key signatures all got 401. CI also boots the docker-compose n8n and
-imports the workflows. There is also a tiny runner
+wrong-key signatures all got 401. A CI workflow boots the docker-compose n8n and
+imports the workflows (it runs once Actions can start on the repo). There is also a tiny runner
 (`n8n/harness/run-workflows.mjs`) for checking the contract without n8n.
 
 **What would you change for production?**
@@ -227,7 +227,8 @@ messaging between borrower and owner, pagination, and rate limiting.
 
 ## 6. Things to be upfront about
 
-- The live n8n run used n8n from npm (no Docker on the build machine); the
+  Docker setup has a GitHub Actions check, which only starts once Actions can
+  run on the repo (it cannot while private on this account).
   Docker setup is checked in GitHub Actions instead.
 - The overdue workflow was started by hand (`n8n execute`), not by waiting
   for the 09:00 UTC schedule.
