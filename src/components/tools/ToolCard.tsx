@@ -2,7 +2,7 @@
 
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api } from "@convex/_generated/api";
 import { CATEGORY_LABELS, CONDITION_LABELS } from "@convex/lib/domain";
 import { AvailabilityBadge } from "@/components/tools/AvailabilityBadge";
@@ -18,6 +18,7 @@ export function ToolCard({ tool, isAdmin }: { tool: BrowseTool; isAdmin: boolean
   const [requesting, setRequesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remove = useMutation(api.tools.remove);
+  const headingId = useId();
 
   async function onAdminRemove() {
     if (!window.confirm(`Remove "${tool.name}" from LendLoop? Pending requests will be cancelled.`)) return;
@@ -29,9 +30,11 @@ export function ToolCard({ tool, isAdmin }: { tool: BrowseTool; isAdmin: boolean
   }
 
   return (
-    <Card className="flex flex-col">
+    <Card className="flex flex-col" labelledBy={headingId}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-semibold">{tool.name}</h3>
+        <h3 id={headingId} className="font-semibold">
+          {tool.name}
+        </h3>
         <AvailabilityBadge availability={tool.availability} />
       </div>
       <div className="mt-2 flex flex-wrap gap-2">

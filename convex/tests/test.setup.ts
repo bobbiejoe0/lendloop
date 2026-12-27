@@ -4,6 +4,7 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
+// Named with two dots so the Convex bundler skips this file (it uses import.meta).
 /** All Convex function modules, for convex-test (test files and auth config excluded). */
 export const modules = import.meta.glob([
   "../*.ts",

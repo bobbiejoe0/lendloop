@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../_generated/api";
-import { isoDay, listTool, setup, signUp } from "./setup";
+import { isoDay, listTool, setup, signUp } from "./test.setup";
 
 /**
  * Authorisation is enforced inside Convex functions. These tests call the

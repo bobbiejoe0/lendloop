@@ -46,7 +46,8 @@ test("list, request, approve and return a tool", async ({ page }) => {
   await signInAs(page, E2E_USERS.borrower.email);
   await page.goto("/tools");
   await page.getByRole("group", { name: "Filter by category" }).getByRole("button", { name: "Garden" }).click();
-  const card = page.locator("div").filter({ has: page.getByRole("heading", { name: toolName, exact: true }) }).last();
+  // Each tool card is an <article> named by its heading, so this resolves to exactly one card.
+  const card = page.getByRole("article", { name: toolName, exact: true });
   await card.getByRole("button", { name: "Request to borrow" }).click();
   await card.getByRole("button", { name: "Send request" }).click();
   await expect(card.getByText("Request sent")).toBeVisible();

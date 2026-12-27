@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, signRequest, verifySignature } from "../lib/hmac";
-import { TEST_SECRETS, isoDay, listTool, setup, signUp, type TestBackend } from "./setup";
+import { TEST_SECRETS, isoDay, listTool, setup, signUp, type TestBackend } from "./test.setup";
 
 /**
  * The n8n integration contract, tested from the Convex side:

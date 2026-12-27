@@ -57,12 +57,25 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   );
 }
 
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cx("rounded-xl border border-line bg-surface p-4 sm:p-5", className)}>
-      {children}
-    </div>
-  );
+export function Card({
+  children,
+  className,
+  labelledBy,
+}: {
+  children: ReactNode;
+  className?: string;
+  /** When set, the card renders as an <article> named by the element with this id. */
+  labelledBy?: string;
+}) {
+  const classes = cx("rounded-xl border border-line bg-surface p-4 sm:p-5", className);
+  if (labelledBy) {
+    return (
+      <article aria-labelledby={labelledBy} className={classes}>
+        {children}
+      </article>
+    );
+  }
+  return <div className={classes}>{children}</div>;
 }
 
 export function PageHeader({
