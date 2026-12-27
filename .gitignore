@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local backends and keyless/dev credentials (never commit)
+.convex/
+.clerk/
+!.env.example
+
+# test output
+/test-results/
+/playwright-report/
+/playwright/.cache/
+/e2e/.auth/
+
+# local n8n data
+/n8n/.n8n-data/
