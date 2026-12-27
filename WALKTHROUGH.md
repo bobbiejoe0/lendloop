@@ -234,3 +234,6 @@ messaging between borrower and owner, pagination, and rate limiting.
   for the 09:00 UTC schedule.
 - Notifications are mocked, as the brief allows.
 - Clerk runs as a keyless development instance; production needs real keys.
+- An AI coding assistant (Claude Code) wrote much of the code, tests and docs,
+  which the brief explicitly allows. It is credited in the README under
+  "Contributors". Be ready to explain any file yourself; this guide is for that.

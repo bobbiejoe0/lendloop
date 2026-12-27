@@ -18,6 +18,7 @@ backend logic), n8n (automation).
 - [Tests and how this was verified](#tests-and-how-this-was-verified)
 - [What I would change for production](#what-i-would-change-for-production)
 - [Known limitations](#known-limitations)
+- [Contributors](#contributors)
 
 Also in the repo: [REQUIREMENTS_CHECKLIST.md](REQUIREMENTS_CHECKLIST.md) maps
 every line of the brief to the file that implements it and how it was checked.
@@ -369,6 +370,16 @@ Docker is not available. It is not a substitute for the live run above.
 - The overdue workflow was triggered manually (`n8n execute`) rather than by
   waiting for the 09:00 UTC schedule.
 - Notifications are mocked (logged), as the brief allows.
+
+---
+
+## Contributors
+
+- **bobbiejoe0**: author. Owns the design decisions, reviewed the code and is
+  responsible for it.
+- **Claude Code (Anthropic)**: AI coding assistant, used to write much of the
+  code, tests and documentation, as the brief allows ("You are allowed to use
+  LLMs to write code").
 
 ---
 
