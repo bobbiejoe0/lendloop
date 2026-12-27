@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Typecheck, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  compose-check:
+    name: docker compose + n8n workflow import
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create throwaway .env.n8n (random secrets, never stored)
+        run: |
+          {
+            echo "LENDLOOP_CONVEX_SITE_URL=http://host.docker.internal:3211"
+            echo "LENDLOOP_CONVEX_TO_N8N_SECRET=$(openssl rand -hex 32)"
+            echo "LENDLOOP_N8N_TO_CONVEX_SECRET=$(openssl rand -hex 32)"
+            echo "LENDLOOP_MOCK_FAIL=false"
+          } > .env.n8n
+
+      - name: Validate compose file
+        run: docker compose config --quiet && docker compose config --services
+
+      - name: Start n8n
+        run: docker compose up -d n8n
+
+      - name: Wait for /healthz
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5678/healthz || true)
+            if [ "$code" = "200" ]; then echo "n8n healthy after ~$((i * 3))s"; exit 0; fi
+            sleep 3
+          done
+          docker compose logs n8n
+          exit 1
+
+      - name: Import the exported workflows with the n8n CLI
+        run: |
+          docker compose exec -T n8n n8n import:workflow --separate --input=/workflows
+          docker compose exec -T n8n n8n list:workflow | tee workflows.txt
+          test "$(grep -c 'LendLoop' workflows.txt)" -eq 3
+
+      - name: Show n8n logs on failure
+        if: failure()
+        run: docker compose logs n8n
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
