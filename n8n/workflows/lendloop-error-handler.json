@@ -1,0 +1,133 @@
+{
+  "id": "LLerrorHandler01",
+  "name": "LendLoop: error handler",
+  "active": false,
+  "isArchived": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "timezone": "UTC"
+  },
+  "tags": [
+    {
+      "id": "LLtagLendLoop001",
+      "name": "LendLoop"
+    }
+  ],
+  "pinData": {},
+  "nodes": [
+    {
+      "id": "c1b2c3d4-0003-4000-8000-000000000001",
+      "name": "When a LendLoop workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c1b2c3d4-0003-4000-8000-000000000002",
+      "name": "Describe failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// n8n Code node: \"Describe failure\" (mode: run once for all items)\n//\n// Runs in the error workflow. Builds a short, data-minimised failure report\n// for Convex (workflow, execution id, node, message). The execution id is the\n// idempotency key, so a retried report is stored only once.\nconst data = $input.first().json;\nconst execution = data.execution || {};\nconst trigger = data.trigger || {};\nconst error = execution.error || trigger.error || {};\n\nconst executionId = String(execution.id || `trigger-${Date.now()}`);\nconst message = String(error.message || 'Unknown error').slice(0, 500);\nconst node = execution.lastNodeExecuted || (error.node && error.node.name) || undefined;\n\nconsole.error(`[LendLoop error workflow] ${data.workflow && data.workflow.name}: ${message} (execution ${executionId})`);\n\nreturn [\n  {\n    json: {\n      convexRequest: {\n        idempotencyKey: `failure:${executionId.replace(/[^A-Za-z0-9:_-]/g, '_')}`,\n        workflow: String((data.workflow && data.workflow.name) || 'unknown').slice(0, 120),\n        executionId: executionId.slice(0, 64),\n        ...(node ? { node: String(node).slice(0, 120) } : {}),\n        message,\n        occurredAt: new Date().toISOString(),\n      },\n    },\n  },\n];"
+      }
+    },
+    {
+      "id": "c1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Sign request for Convex",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// n8n Code node: \"Sign request for Convex\" (mode: run once for each item)\n//\n// Expects the previous node to output `{ convexRequest: { ...json body } }`.\n// Produces the exact body string plus HMAC headers for the HTTP Request node,\n// which sends `body` unchanged so the signature matches byte for byte.\n// The key comes from LENDLOOP_N8N_TO_CONVEX_SECRET (environment variable).\nconst crypto = require('crypto');\n\nconst secret = $env.LENDLOOP_N8N_TO_CONVEX_SECRET;\nif (!secret) throw new Error('LENDLOOP_N8N_TO_CONVEX_SECRET is not configured');\nif (!$json.convexRequest) throw new Error('Nothing to sign: missing convexRequest');\n\nconst body = JSON.stringify($json.convexRequest);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst signature =\n  'v1=' + crypto.createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');\n\nreturn { json: { body, timestamp, signature } };"
+      }
+    },
+    {
+      "id": "c1b2c3d4-0003-4000-8000-000000000004",
+      "name": "Report failure to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/automation/failures",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When a LendLoop workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Describe failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe failure": {
+      "main": [
+        [
+          {
+            "node": "Sign request for Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign request for Convex": {
+      "main": [
+        [
+          {
+            "node": "Report failure to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
