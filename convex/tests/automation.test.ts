@@ -107,6 +107,18 @@ describe("overdue reminders", () => {
     ]);
   });
 
+  it("the seed:overdueLoan fixture creates a loan the overdue endpoint returns", async () => {
+    const t = setup();
+    await t.mutation(internal.seed.demo, {});
+    const created = await t.mutation(internal.seed.overdueLoan, { daysOverdue: 2 });
+    expect(created.endDate).toBe("2026-12-25"); // NOW is 2026-12-27
+    const res = await signedPost(t, "/automation/overdue-loans", {});
+    const data = await res.json();
+    expect(data.loans).toEqual([
+      expect.objectContaining({ loanId: created.loanId, daysOverdue: 2, toolName: created.toolName }),
+    ]);
+  });
+
   it("write-back is idempotent: a retried reminder is recorded once", async () => {
     const t = setup();
     const { loanId } = await overdueLoan(t);
