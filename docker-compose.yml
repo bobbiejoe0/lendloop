@@ -3,9 +3,11 @@
 #   cp .env.example .env.n8n      # then fill in the LENDLOOP_* values (see README)
 #   docker compose up -d
 #   docker compose exec n8n n8n import:workflow --separate --input=/workflows
+#   docker compose exec n8n n8n publish:workflow --id=LLerrorHandler01   # and LLoverdueRemind1, LLreqNotify00001
+#   docker compose restart n8n
 #
-# Open http://localhost:5678, create the owner account, then activate the three
-# "LendLoop" workflows. Secrets come from .env.n8n (git-ignored), never from the
+# Or open http://localhost:5678, create the owner account and activate the three
+# "LendLoop" workflows there. Secrets come from .env.n8n (git-ignored), never from the
 # workflow JSON.
 services:
   n8n:
@@ -25,6 +27,8 @@ services:
       # Code nodes read the LENDLOOP_* secrets through $env and sign with node:crypto.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      # Code nodes run in n8n's task runner; pass it only the LendLoop variables.
+      N8N_RUNNERS_ALLOWED_ENV_VARS: LENDLOOP_CONVEX_SITE_URL,LENDLOOP_CONVEX_TO_N8N_SECRET,LENDLOOP_N8N_TO_CONVEX_SECRET,LENDLOOP_MOCK_FAIL
       # Keep execution data for failed runs so they can be inspected.
       EXECUTIONS_DATA_SAVE_ON_ERROR: all
       EXECUTIONS_DATA_PRUNE: "true"

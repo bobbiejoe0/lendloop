@@ -35,12 +35,12 @@ Each loan shows its automation history, like 'Reminder sent 2 days ago'."
    the tool for some dates. Show My requests.
 5. Back as A: Incoming, approve, then mark as returned.
 6. If n8n is running: show the execution in n8n and the "Notification sent"
-   line on the loan. If not: run `node n8n/harness/run-workflows.mjs serve`
+   line on the loan. Fallback without n8n: `node n8n/harness/run-workflows.mjs serve`
    with the three `LENDLOOP_*` variables set and show its log.
 7. Make A an admin (`npx convex run users:setRole ...`), open Admin: all loans,
    Trusted Lender toggle, automation health (failed or skipped deliveries and
    error-workflow reports).
-8. Run `npm test` (65 tests) and optionally `npm run test:e2e`.
+8. Run `npm test` (66 tests) and optionally `npm run test:e2e`.
 
 ## 3. Requirement by requirement
 
@@ -191,13 +191,16 @@ posting unhandled errors to `/automation/failures`. All shown on the Admin
 page. n8n also keeps failed execution data.
 
 **How did you test it?**
-65 Vitest tests with `convex-test` that run the real Convex functions:
+66 Vitest tests with `convex-test` that run the real Convex functions:
 RBAC as different users, HMAC, endpoints, idempotency, retries. A Playwright
 happy path across the whole stack with real Clerk test users. For the
-integration, the workflows were imported into n8n, and a small runner
-(`n8n/harness/run-workflows.mjs`) executes the exported JSON against the live
-Convex backend; tampered, wrong-key and stale signatures all returned 401.
-Be honest: the final live run used that runner, not n8n itself.
+integration, a live run in real n8n 2.50.20 against local Convex: the e2e run
+produced three loan events that n8n verified, "sent" and wrote back; a
+fixture overdue loan (`seed:overdueLoan`) got exactly one reminder; and a
+forced node error went through the error workflow into Convex. Bad, stale and
+wrong-key signatures all got 401. CI also boots the docker-compose n8n and
+imports the workflows. There is also a tiny runner
+(`n8n/harness/run-workflows.mjs`) for checking the contract without n8n.
 
 **What would you change for production?**
 See the README section. Headline items: Clerk production + Convex integration
@@ -219,14 +222,14 @@ Node crypto in n8n (solved by signing the raw body and a parity test), and
 making retries safe (solved with the outbox plus idempotency keys).
 
 **What would you do with more time?**
-Run the docker-compose setup end to end in CI, add a pre-due reminder,
+Run the full app plus n8n end to end in CI, add a pre-due reminder,
 messaging between borrower and owner, pagination, and rate limiting.
 
 ## 6. Things to be upfront about
 
-- The final round trip used the local harness, not a live n8n process. The
-  workflows were imported into n8n 2.50.20 earlier; the local n8n install was
-  removed during a disk cleanup before the last run.
-- `docker-compose.yml` was not run (no Docker on the build machine).
+- The live n8n run used n8n from npm (no Docker on the build machine); the
+  Docker setup is checked in GitHub Actions instead.
+- The overdue workflow was started by hand (`n8n execute`), not by waiting
+  for the 09:00 UTC schedule.
 - Notifications are mocked, as the brief allows.
 - Clerk runs as a keyless development instance; production needs real keys.

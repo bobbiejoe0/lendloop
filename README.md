@@ -79,16 +79,29 @@ npx convex env set N8N_TO_CONVEX_SECRET <secret B>
 #   LENDLOOP_N8N_TO_CONVEX_SECRET=<secret B>
 docker compose up -d
 docker compose exec n8n n8n import:workflow --separate --input=/workflows
+for id in LLerrorHandler01 LLoverdueRemind1 LLreqNotify00001; do
+  docker compose exec n8n n8n publish:workflow --id=$id
+done
+docker compose restart n8n
 ```
 
-Open http://localhost:5678, create the n8n owner account and activate the
-three **LendLoop** workflows. Use "Run now (manual test)" on *LendLoop: overdue
-reminders* to run it without waiting for 09:00 UTC.
+(Or open http://localhost:5678, create the n8n owner account and activate the
+three **LendLoop** workflows in the editor.) To run the overdue workflow
+without waiting for 09:00 UTC, use "Run now (manual test)" in the editor or
+`docker compose exec n8n n8n execute --id=LLoverdueRemind1`. To get an overdue
+loan to remind, create a test fixture:
 
-Without Docker, `npx n8n` (n8n 2.50.x; Node 24 was used here) works the same
-way if you export the same `LENDLOOP_*` variables plus
-`N8N_BLOCK_ENV_ACCESS_IN_NODE=false` and `NODE_FUNCTION_ALLOW_BUILTIN=crypto`,
-and set `LENDLOOP_CONVEX_SITE_URL=http://127.0.0.1:3211`.
+```bash
+npx convex run seed:demo
+npx convex run seed:overdueLoan '{"daysOverdue":2}'   # optional "borrowerId":"<users id>"
+```
+
+Without Docker, n8n from npm works the same way (verified with
+`n8n@2.50.20` on Node 24.24.0): export the `LENDLOOP_*` variables with
+`LENDLOOP_CONVEX_SITE_URL=http://127.0.0.1:3211`, plus
+`N8N_BLOCK_ENV_ACCESS_IN_NODE=false`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto` and
+`N8N_RUNNERS_ALLOWED_ENV_VARS=LENDLOOP_CONVEX_SITE_URL,LENDLOOP_CONVEX_TO_N8N_SECRET,LENDLOOP_N8N_TO_CONVEX_SECRET,LENDLOOP_MOCK_FAIL`,
+then `n8n import:workflow`, `n8n publish:workflow` and `n8n start` as above.
 
 If n8n is not configured at all, the app still works: Convex marks each
 notification as `skipped` and shows it to admins instead of dropping it.
@@ -102,6 +115,7 @@ notification as `skipped` and shows it to admins instead of dropping it.
 | `npm run test:e2e` | Playwright happy path against the real local stack |
 | `npm run typecheck` / `npm run lint` | Strict TypeScript (app and Convex) / ESLint |
 | `npm run seed` | Demo tools |
+| `npx convex run seed:overdueLoan` | Test fixture: an approved loan that is already overdue |
 | `node n8n/build-workflows.mjs` | Rebuild `n8n/workflows/*.json` from `n8n/code/*.js` |
 | `node n8n/harness/run-workflows.mjs serve` | Local stand-in that executes the exported workflows (see [Tests](#tests-and-how-this-was-verified)) |
 
@@ -285,28 +299,40 @@ Discord node does not change anything else.
 
 | Check | Result (27 Dec 2026) |
 | --- | --- |
-| `npm test` (Vitest + convex-test) | 4 files, 65 tests passed: RBAC rules, every protected function as signed-out / user / other user / admin, HMAC sign and verify (including parity with Node's `crypto.createHmac`, which the n8n Code nodes use), replay window, strict bodies, idempotent write-backs, overdue selection, outbox retries and failure states |
+| `npm test` (Vitest + convex-test) | 4 files, 66 tests passed: RBAC rules, every protected function as signed-out / user / other user / admin, HMAC sign and verify (including parity with Node's `crypto.createHmac`, which the n8n Code nodes use), replay window, strict bodies, idempotent write-backs, overdue selection, outbox retries and failure states |
 | `npm run test:e2e` (Playwright; real Next.js + Clerk dev instance + local Convex) | 2 passed: lender lists a tool -> it shows on the public page without owner details -> borrower filters and requests -> lender approves and marks returned -> borrower sees "Returned"; signed-out visitors are redirected |
 | `npm run typecheck`, `npm run lint` | Clean |
-| n8n import | The three workflow files imported into n8n 2.50.20 with `n8n import:workflow` |
-| Convex <-> n8n round trip | Run with `n8n/harness/run-workflows.mjs`, which executes the exported workflow JSON (same Code nodes, connections and expressions) against the live local Convex backend. Details below |
+| n8n import and activation | The three workflow files imported (`n8n import:workflow`) and published into n8n 2.50.20 |
+| Live Convex <-> n8n round trip | Real n8n 2.50.20 (npm, Node 24.24.0) against the local Convex backend, secrets passed only as n8n environment variables. Details below |
+| CI (`.github/workflows/compose-check.yml`) | Typecheck, lint and unit tests, plus `docker compose config`, `docker compose up -d n8n`, wait for `/healthz`, import the workflows with the n8n CLI, tear down. See REQUIREMENTS_CHECKLIST.md for the run status |
 
-Round trip with the harness (local Convex; the e2e test created the events):
+Live round trip in real n8n (27 Dec 2026):
 
-- 6 loan events (requested, approved, returned for two loans) were signed by
-  Convex, verified by the workflow, turned into mock messages to the right
-  person, and written back: each `POST /automation/activity` returned 201 and
-  the deliveries are marked `delivered` in Convex.
-- Replaying a write-back with the same key: `200 {"duplicate":true}`.
-- Tampered signature to Convex: 401. Bad signature to the webhook: 401.
-  Correct signature with a 10 minute old timestamp: 401.
-- Overdue workflow: the signed fetch returned 200 (no loans were overdue).
-- A signed event of an unknown type made "Compose notification" fail; the
-  error workflow ran and Convex recorded the failure (201) for the Admin page.
+- **Request notification:** the Playwright happy path created 3 loan events
+  (requested, approved, returned). Convex signed and POSTed each one to the
+  n8n webhook; n8n executions 2, 3 and 4 finished with status `success`;
+  each wrote back through `/automation/activity`, and Convex shows the three
+  deliveries as `delivered` and three `notification:<eventId>` records as
+  `sent` on the loan.
+- **Unsigned request to the live webhook:** 401 `invalid_signature`.
+- **Overdue reminders:** `seed:overdueLoan` created an approved loan due
+  2026-12-25 (2 days overdue). `n8n execute --id=LLoverdueRemind1`
+  (execution 5, `success`) fetched it from `/automation/overdue-loans`, sent
+  the mock reminder to the borrower and wrote back
+  `reminder:<loanId>:2026-12-27` as `sent`. Asking Convex for overdue loans
+  again returned `count: 0`, so a re-run cannot remind twice.
+- **Error workflow:** a correctly signed event with an unknown type made
+  "Compose notification" throw (execution 6, `error`); n8n ran *LendLoop:
+  error handler* (execution 7, `success`), which recorded `failure:6` in
+  Convex for the Admin page.
 
-The harness is not n8n. It exists so the integration contract can be checked
-without Docker; a live n8n run is still the reference (see
-[Known limitations](#known-limitations)).
+Also checked against Convex directly: replaying a write-back with the same key
+returns `200 {"duplicate":true}`; a tampered signature, a wrong-key signature
+and a 10 minute old timestamp each get 401.
+
+`n8n/harness/run-workflows.mjs` is an extra tool: a small runner that executes
+the exported workflow JSON without n8n, handy for checking the contract when
+Docker is not available. It is not a substitute for the live run above.
 
 ---
 
@@ -336,17 +362,11 @@ without Docker; a live n8n run is still the reference (see
 
 ## Known limitations
 
-- **Live n8n round trip not re-run at the end.** The workflows were imported
-  into n8n 2.50.20 on the development machine, but that local n8n install was
-  removed during a disk-space cleanup before the final run, and Docker is not
-  installed there. The final round trip used the harness instead. To confirm
-  with real n8n, follow [n8n (automation)](#n8n-automation) and create a
-  request in the app: the execution appears in n8n and "Notification sent"
-  appears on the loan.
-- `docker-compose.yml` was written but not run on the development machine.
-- The overdue workflow ran live with zero overdue loans; selection, reminder
-  write-back, idempotency and the failed-then-sent upgrade are covered by the
-  Convex tests.
+- The live n8n run used n8n from npm, not the Docker image, because Docker is
+  not installed on the development machine. The Docker setup is exercised in
+  CI instead (see REQUIREMENTS_CHECKLIST.md for the run).
+- The overdue workflow was triggered manually (`n8n execute`) rather than by
+  waiting for the 09:00 UTC schedule.
 - Notifications are mocked (logged), as the brief allows.
 
 ---

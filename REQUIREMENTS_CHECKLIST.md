@@ -6,10 +6,11 @@ Status key: **Done** = implemented and verified as described. **Partial** =
 implemented, but the verification has a gap that is stated plainly.
 
 Test files: `convex/lib/permissions.test.ts`, `convex/lib/hmac.test.ts`,
-`convex/tests/rbac.test.ts`, `convex/tests/automation.test.ts` (65 tests,
+`convex/tests/rbac.test.ts`, `convex/tests/automation.test.ts` (66 tests,
 all passing) and `e2e/happy-path.spec.ts` (2 Playwright tests, passing).
-"Harness" means `n8n/harness/run-workflows.mjs` run against the live local
-Convex backend (see README, "Tests and how this was verified").
+"Live n8n" means real n8n 2.50.20 (npm, Node 24.24.0) running the exported
+workflows against the local Convex backend on 27 Dec 2026; execution numbers
+refer to that instance (see README, "Tests and how this was verified").
 
 ## Stack
 
@@ -17,8 +18,8 @@ Convex backend (see README, "Tests and how this was verified").
 | --- | --- | --- | --- |
 | Next.js (App Router) | `src/app/` | `next dev` serves the app; e2e runs against it | Done |
 | Clerk for authentication | `src/app/layout.tsx`, `src/proxy.ts`, `src/app/sign-in`, `convex/auth.config.ts` | e2e signs two users in and out through Clerk | Done |
-| Convex for data + backend logic | `convex/` | 65 convex-test tests; e2e uses the local Convex backend | Done |
-| n8n for workflow automation | `n8n/workflows/*.json`, `docker-compose.yml` | Imported into n8n 2.50.20; final round trip via harness | Partial: live n8n execution not re-run at the end (see README, Known limitations) |
+| Convex for data + backend logic | `convex/` | 66 convex-test tests; e2e uses the local Convex backend | Done |
+| n8n for workflow automation | `n8n/workflows/*.json`, `docker-compose.yml` | Imported, published and run live in n8n 2.50.20 (executions 2 to 7) | Done |
 | TypeScript | whole repo, strict | `npm run typecheck` clean | Done |
 
 ## Public page
@@ -62,17 +63,17 @@ Convex backend (see README, "Tests and how this was verified").
 
 | Requirement | Where | How verified | Status |
 | --- | --- | --- | --- |
-| At least two workflows | `n8n/workflows/` (three: request notification, overdue reminders, error handler) | Imported into n8n 2.50.20 | Done |
-| Request notification: on create or status change Convex calls an n8n webhook | `convex/lib/notify.ts`, `convex/loans.ts`, `convex/automation.ts` `deliverWebhook` | automation.test "queues a minimal payload addressed to the owner...", "notifies the borrower when the owner changes the status"; harness received 6 live events | Done (harness, not live n8n) |
-| Notifies the relevant user (logged mock is fine) using only the fields it needs | `n8n/code/compose-request-notification.js`, `send-mock-notification.js` | Harness log shows the owner notified on request and the borrower on approve/return | Done (harness) |
-| Overdue reminders: scheduled daily | `lendloop-overdue-reminders.json` (09:00 UTC schedule + manual trigger) | Workflow JSON review; import | Done |
-| Fetches overdue loans from a Convex HTTP endpoint | `convex/http.ts` `/automation/overdue-loans`, `automation.listOverdue` | automation.test "lists overdue loans with only the fields a reminder needs"; harness signed fetch returned 200 | Done |
-| Sends a reminder to each borrower | `n8n/code/send-mock-reminder.js` | Covered by workflow logic; live run had zero overdue loans | Partial: not observed live with an overdue loan |
-| Writes reminder status back to Convex | `/automation/activity`, `automation.recordActivity` | automation.test "write-back is idempotent", "a failed reminder ... is upgraded in place" | Done |
-| Sign webhook payloads (HMAC) and verify on the receiving side, both directions | `convex/lib/hmac.ts`, `n8n/code/verify-convex-signature.js`, `n8n/code/sign-for-convex.js`, `convex/http.ts` | hmac.test (9 tests incl. Node parity); automation.test signature checks; harness: tampered, wrong and stale signatures all got 401 | Done |
+| At least two workflows | `n8n/workflows/` (three: request notification, overdue reminders, error handler) | Imported and published in live n8n; all three executed | Done |
+| Request notification: on create or status change Convex calls an n8n webhook | `convex/lib/notify.ts`, `convex/loans.ts`, `convex/automation.ts` `deliverWebhook` | automation.test "queues a minimal payload addressed to the owner...", "notifies the borrower when the owner changes the status"; live n8n: 3 events from the e2e run, executions 2 to 4 `success`, deliveries `delivered` in Convex | Done |
+| Notifies the relevant user (logged mock is fine) using only the fields it needs | `n8n/code/compose-request-notification.js`, `send-mock-notification.js` | Live n8n: owner notified on request, borrower on approve and return; three `notification:<eventId>` records `sent` on the loan | Done |
+| Overdue reminders: scheduled daily | `lendloop-overdue-reminders.json` (09:00 UTC schedule + manual trigger) | Schedule node in the live workflow; run on demand with `n8n execute` (the 09:00 trigger itself was not waited for) | Done |
+| Fetches overdue loans from a Convex HTTP endpoint | `convex/http.ts` `/automation/overdue-loans`, `automation.listOverdue` | automation.test "lists overdue loans with only the fields a reminder needs"; live n8n execution 5 fetched the fixture loan from `seed:overdueLoan` | Done |
+| Sends a reminder to each borrower | `n8n/code/send-mock-reminder.js` | Live n8n execution 5: reminder sent to the borrower of a loan 2 days overdue; overdue list then returned `count: 0` (no double reminder) | Done |
+| Writes reminder status back to Convex | `/automation/activity`, `automation.recordActivity` | Live: `reminder:<loanId>:2026-12-27` recorded `sent`; automation.test "write-back is idempotent", "a failed reminder ... is upgraded in place" | Done |
+| Sign webhook payloads (HMAC) and verify on the receiving side, both directions | `convex/lib/hmac.ts`, `n8n/code/verify-convex-signature.js`, `n8n/code/sign-for-convex.js`, `convex/http.ts` | hmac.test (9 tests incl. Node parity); automation.test signature checks; live: unsigned call to the n8n webhook got 401; tampered, wrong-key and stale signatures to Convex got 401 | Done |
 | Secrets in env vars / n8n, never in code or exported JSON | `convex/convex.config.ts`, `$env.LENDLOOP_*` in Code nodes, `.env.example`, `.gitignore` | Full git history scanned for secrets before publishing; workflow JSON contains no secrets or credential ids | Done |
-| Idempotent write-backs | `automation.recordActivity` / `recordFailure` (keyed lookups), n8n "Skip already processed events" | automation.test idempotency tests; harness replay returned `200 {"duplicate":true}` | Done |
-| Retries and an error workflow, failures visible, never silent | `deliverWebhook` (5 attempts with backoff), n8n node retries, `lendloop-error-handler.json`, `automation.health`, admin page | automation.test "retries with backoff and marks the delivery failed", "marks deliveries skipped", "surfaces failures to admins only"; harness: forced node error reached `/automation/failures` (201) | Done (harness for the error workflow) |
+| Idempotent write-backs | `automation.recordActivity` / `recordFailure` (keyed lookups), n8n "Skip already processed events" | automation.test idempotency tests; replaying a live write-back returned `200 {"duplicate":true}` | Done |
+| Retries and an error workflow, failures visible, never silent | `deliverWebhook` (5 attempts with backoff), n8n node retries, `lendloop-error-handler.json`, `automation.health`, admin page | automation.test "retries with backoff and marks the delivery failed", "marks deliveries skipped", "surfaces failures to admins only"; live n8n: forced node error (execution 6) ran the error workflow (execution 7), recorded as `failure:6` in Convex | Done |
 | (Bonus) recent automation activity on each loan, e.g. "Reminder sent 2 days ago" | `src/components/loans/ActivityList.tsx`, `loans.ts` loan view | automation.test "shows the activity on the loan for both people involved" | Done |
 
 ## Deliverables
@@ -81,7 +82,7 @@ Convex backend (see README, "Tests and how this was verified").
 | --- | --- | --- | --- |
 | GitHub repository with the source | github.com/bobbiejoe0/lendloop | Pushed; full history scanned for secrets (clean) | Done |
 | Exported n8n workflow JSON in the repo | `n8n/workflows/` | Present; regenerated by `n8n/build-workflows.mjs` | Done |
-| README: local setup incl. n8n (docker-compose) | `README.md`, `docker-compose.yml` | Written; compose file not run here (no Docker on the dev machine) | Partial: compose untested |
+| README: local setup incl. n8n (docker-compose) | `README.md`, `docker-compose.yml`, `.github/workflows/compose-check.yml` | CI runs `docker compose config`, `up -d n8n`, waits for `/healthz`, imports the workflows with the n8n CLI. CI_RESULT | CI_STATUS |
 | README: environment variables | `README.md` "Environment variables", `.env.example` | Review | Done |
 | README: architecture | `README.md` "Architecture" | Review | Done |
 | README: security and data-minimisation decisions | `README.md` "Security decisions", "Data minimisation" | Review | Done |
@@ -89,10 +90,4 @@ Convex backend (see README, "Tests and how this was verified").
 
 ## Gaps, stated plainly
 
-1. The final Convex <-> n8n round trip ran through the harness, not a live n8n
-   process. The workflows were import-tested in n8n 2.50.20, but the local n8n
-   install was gone before the final run and was not reinstalled.
-2. `docker-compose.yml` has not been run (Docker is not installed on the
-   development machine).
-3. The overdue reminder send was not observed live with a real overdue loan;
-   it is covered by Convex tests and workflow review.
+GAPS_TEXT
